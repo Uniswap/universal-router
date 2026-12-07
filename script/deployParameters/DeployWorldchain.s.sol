@@ -19,5 +19,7 @@ contract DeployWorldchain is DeployUniversalRouter {
             v4PositionManager: 0xC585E0f504613b5fBf874F21Af14c65260fB41fA,
             spokePool: 0x09aea4b2242abC8bb4BB78D537A67a245A7bEC64
         });
+
+        unsupported = 0x661E93cca42AfacB172121EF892830cA3b70F08d;
     }
 }
