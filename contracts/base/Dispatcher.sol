@@ -336,7 +336,8 @@ abstract contract Dispatcher is
                             token := calldataload(add(inputs.offset, 0x20))
                             minBalance := calldataload(add(inputs.offset, 0x40))
                         }
-                        success = (ERC20(token).balanceOf(owner) >= minBalance);
+                        // owner resolves through the sentinel table like every other address input
+                        success = (ERC20(token).balanceOf(_mapRecipient(owner)) >= minBalance);
                         if (!success) output = abi.encodePacked(BalanceTooLow.selector);
                     } else if (command == Commands.UNWRAP_WETH_EXACT) {
                         checkInputLength(inputs, 0x40);
