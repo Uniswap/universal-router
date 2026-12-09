@@ -46,7 +46,8 @@ abstract contract Dispatcher is
     /// @notice Thrown when a route reaches V4_SWAP inside a foreign PoolManager unlock without opting in, or
     /// V4_POSITION_MANAGER_CALL inside any unlock (modifyLiquidities must open its own)
     error NestedExecutionNotPermitted();
-    /// @notice Thrown when a tolerated command failure left too little gas to rule out gas starvation
+    /// @notice Thrown when a command failure, tolerated or not, leaves the router under 1/64 of the gas the command
+    /// started with, so starvation of the command's direct callee cannot be ruled out
     error InsufficientGas();
 
     /// @notice Executes encoded commands along with provided inputs.
