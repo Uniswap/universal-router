@@ -28,10 +28,10 @@ abstract contract V2SwapRouter is UniswapImmutables, Permit2Payments {
         unchecked {
             // cached to save on duplicate operations
             (address token0,) = UniswapV2Library.sortTokens(path[0], path[1]);
-            uint256 finalPairIndex = path.length - 1;
-            uint256 penultimatePairIndex = finalPairIndex - 1;
+            uint256 pairCount = path.length - 1;
+            uint256 lastPairIndex = pairCount - 1;
             bool minHopPriceEnabled = minHopPriceX36.length != 0;
-            for (uint256 i; i < finalPairIndex; i++) {
+            for (uint256 i; i < pairCount; i++) {
                 (address input, address output) = (path[i], path[i + 1]);
                 (uint256 reserve0, uint256 reserve1,) = IUniswapV2Pair(pair).getReserves();
                 (uint256 reserveInput, uint256 reserveOutput) =
@@ -45,14 +45,14 @@ abstract contract V2SwapRouter is UniswapImmutables, Permit2Payments {
                 (uint256 amount0Out, uint256 amount1Out) =
                     input == token0 ? (uint256(0), amountOutput) : (amountOutput, uint256(0));
                 address nextPair;
-                (nextPair, token0) = i < penultimatePairIndex
+                (nextPair, token0) = i < lastPairIndex
                     ? UniswapV2Library.pairAndToken0For(
                         UNISWAP_V2_FACTORY, UNISWAP_V2_PAIR_INIT_CODE_HASH, output, path[i + 2]
                     )
                     : (recipient, address(0));
-                // Snapshot the recipient right before the final hop, so tokens an earlier hop routed through the same
-                // address (a pair that appears twice in the path) are not counted as delivery.
-                if (i == penultimatePairIndex) balanceBefore = tokenOut.balanceOf(recipient);
+                // Snapshot the recipient right before the final hop's swap, so tokens an earlier hop routed through the
+                // same address (a pair that appears twice in the path) are not counted as delivery.
+                if (i == lastPairIndex) balanceBefore = tokenOut.balanceOf(recipient);
 
                 // if minHopPrice is being used, we need to check output balance change
                 if (minHopPriceEnabled && minHopPriceX36[i] != 0) {
