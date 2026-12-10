@@ -13,8 +13,8 @@
   },
   "lib/v4-periphery": {
     "branch": {
-      "name": "main",
-      "rev": "a7af5b345b479b05fde9182d7e40913a73b3e18f"
+      "name": "dev-ur-2.3.0",
+      "rev": "7ed84398b979827150306c8079271a2bc9b2a58b"
     }
   }
 }

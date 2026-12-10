@@ -9,6 +9,8 @@ import {PaymentsImmutables, PaymentsParameters} from './modules/PaymentsImmutabl
 import {UniswapImmutables, UniswapParameters} from './modules/uniswap/UniswapImmutables.sol';
 import {V4SwapRouter} from './modules/uniswap/v4/V4SwapRouter.sol';
 import {Commands} from './libraries/Commands.sol';
+import {NestedUnlock} from './libraries/NestedUnlock.sol';
+import {ResolvedAmount} from './libraries/ResolvedAmount.sol';
 import {IUniversalRouter} from './interfaces/IUniversalRouter.sol';
 import {MigratorImmutables, MigratorParameters} from './modules/MigratorImmutables.sol';
 import {EIP712} from '@openzeppelin/contracts/utils/cryptography/EIP712.sol';
@@ -66,6 +68,26 @@ contract UniversalRouter is IUniversalRouter, ChainedActions, RouteSigner, Dispa
         _resetSignatureContext();
     }
 
+    /// @inheritdoc IUniversalRouter
+    function executeNested(bytes calldata commands, bytes[] calldata inputs, uint256 deadline)
+        external
+        payable
+        checkDeadline(deadline)
+    {
+        _executeNested(commands, inputs);
+    }
+
+    /// @inheritdoc IUniversalRouter
+    function executeNested(bytes calldata commands, bytes[] calldata inputs) external payable {
+        _executeNested(commands, inputs);
+    }
+
+    function _executeNested(bytes calldata commands, bytes[] calldata inputs) private {
+        NestedUnlock.set(true);
+        execute(commands, inputs);
+        NestedUnlock.set(false);
+    }
+
     /// @inheritdoc Dispatcher
     function execute(bytes calldata commands, bytes[] calldata inputs) public payable override isNotLocked {
         bool success;
@@ -79,12 +101,24 @@ contract UniversalRouter is IUniversalRouter, ChainedActions, RouteSigner, Dispa
 
             bytes calldata input = inputs[commandIndex];
 
+            uint256 gasBefore = gasleft();
             (success, output) = dispatch(command, input);
 
-            if (!success && successRequired(command)) {
-                revert ExecutionFailed({commandIndex: commandIndex, message: output});
+            if (!success) {
+                // A failure that leaves this frame under 1/64 of the gas it started with may be gas starvation
+                // rather than the command's own: the submitter picks the gas limit, and EIP-150 leaves exactly
+                // that much when the direct callee runs out. Treat it as fatal before consulting the flag;
+                // EXECUTE_SUB_PLAN re-throws it so no enclosing allow-revert boundary can swallow it either.
+                // Starvation one call deeper leaves about 2/64 here and is tolerated like any other failure.
+                if (gasleft() < gasBefore >> 6) revert InsufficientGas();
+                if (successRequired(command)) revert ExecutionFailed({commandIndex: commandIndex, message: output});
             }
         }
+
+        // Clear the resolved-amount register on top-level exit so a value written by a RESOLVE command
+        // never leaks into a later execute in the same transaction. Sub-plans reenter with
+        // msg.sender == address(this) and intentionally keep the register live for the rest of the plan.
+        if (msg.sender != address(this)) ResolvedAmount.reset();
     }
 
     /// @inheritdoc IUniversalRouter
