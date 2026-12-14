@@ -16,30 +16,43 @@ abstract contract V2SwapRouter is UniswapImmutables, Permit2Payments {
     error V2TooLittleReceivedPerHop(uint256 hopIndex, uint256 minPrice, uint256 price);
     error V2InvalidHopPriceLength();
 
-    function _v2Swap(address[] calldata path, address recipient, address pair, uint256[] calldata minHopPriceX36)
-        private
-    {
+    function _v2Swap(
+        address[] calldata path,
+        address recipient,
+        address pair,
+        uint256[] calldata minHopPriceX36,
+        uint256 amountOutMinimum
+    ) private {
+        ERC20 tokenOut = ERC20(path[path.length - 1]);
+        uint256 balanceBefore;
         unchecked {
             // cached to save on duplicate operations
             (address token0,) = UniswapV2Library.sortTokens(path[0], path[1]);
-            uint256 finalPairIndex = path.length - 1;
-            uint256 penultimatePairIndex = finalPairIndex - 1;
+            uint256 pairCount = path.length - 1;
+            uint256 lastPairIndex = pairCount - 1;
             bool minHopPriceEnabled = minHopPriceX36.length != 0;
-            for (uint256 i; i < finalPairIndex; i++) {
+            for (uint256 i; i < pairCount; i++) {
                 (address input, address output) = (path[i], path[i + 1]);
                 (uint256 reserve0, uint256 reserve1,) = IUniswapV2Pair(pair).getReserves();
                 (uint256 reserveInput, uint256 reserveOutput) =
                     input == token0 ? (reserve0, reserve1) : (reserve1, reserve0);
+                // Note: amountInput is the pair's whole balance excess, so it counts tokens any third party transferred in.
+                // The larger apparent trade earns a worse average rate, which can trip minHopPriceX36 and revert the
+                // route. A donation below that bound, or with the bound disabled, is simply swapped along with the input.
+                // Any excess left in the pair can be claimed through the permissionless skim(to) by whoever calls it first.
                 uint256 amountInput = ERC20(input).balanceOf(pair) - reserveInput;
                 uint256 amountOutput = UniswapV2Library.getAmountOut(amountInput, reserveInput, reserveOutput);
                 (uint256 amount0Out, uint256 amount1Out) =
                     input == token0 ? (uint256(0), amountOutput) : (amountOutput, uint256(0));
                 address nextPair;
-                (nextPair, token0) = i < penultimatePairIndex
+                (nextPair, token0) = i < lastPairIndex
                     ? UniswapV2Library.pairAndToken0For(
                         UNISWAP_V2_FACTORY, UNISWAP_V2_PAIR_INIT_CODE_HASH, output, path[i + 2]
                     )
                     : (recipient, address(0));
+                // Snapshot the recipient right before the final hop's swap, so tokens an earlier hop routed through the
+                // same address (a pair that appears twice in the path) are not counted as delivery.
+                if (i == lastPairIndex) balanceBefore = tokenOut.balanceOf(recipient);
 
                 // if minHopPrice is being used, we need to check output balance change
                 if (minHopPriceEnabled && minHopPriceX36[i] != 0) {
@@ -55,6 +68,10 @@ abstract contract V2SwapRouter is UniswapImmutables, Permit2Payments {
                 pair = nextPair;
             }
         }
+        // Delivery is measured at the recipient, so a token that hands over less than the pairs computed (fee on
+        // transfer, withholding, or share-based rounding such as stETH delivering 1-2 wei less, at any hop) fails
+        // the route instead of leaving a silent shortfall.
+        if (tokenOut.balanceOf(recipient) - balanceBefore < amountOutMinimum) revert V2TooLittleReceived();
     }
 
     /// @notice Performs a Uniswap v2 exact input swap
@@ -85,13 +102,7 @@ abstract contract V2SwapRouter is UniswapImmutables, Permit2Payments {
             payOrPermit2Transfer(path[0], payer, firstPair, amountIn);
         }
 
-        ERC20 tokenOut = ERC20(path[path.length - 1]);
-        uint256 balanceBefore = tokenOut.balanceOf(recipient);
-
-        _v2Swap(path, recipient, firstPair, minHopPriceX36);
-
-        uint256 amountOut = tokenOut.balanceOf(recipient) - balanceBefore;
-        if (amountOut < amountOutMinimum) revert V2TooLittleReceived();
+        _v2Swap(path, recipient, firstPair, minHopPriceX36, amountOutMinimum);
     }
 
     /// @notice Performs a Uniswap v2 exact output swap
@@ -119,6 +130,7 @@ abstract contract V2SwapRouter is UniswapImmutables, Permit2Payments {
         if (amountIn > amountInMaximum) revert V2TooMuchRequested();
 
         payOrPermit2Transfer(path[0], payer, firstPair, amountIn);
-        _v2Swap(path, recipient, firstPair, minHopPriceX36);
+        // exact output requires full delivery, so the requested amount is also the minimum
+        _v2Swap(path, recipient, firstPair, minHopPriceX36, amountOut);
     }
 }
