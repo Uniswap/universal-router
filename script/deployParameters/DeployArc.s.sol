@@ -15,7 +15,7 @@ contract DeployArc is DeployUniversalRouter {
             pairInitCodeHash: 0x96e8ac4277198ff8b6f785478aa9a39f403cb768dd02cbee326c3e7da348845f,
             poolInitCodeHash: 0xe34f199b19b2b4f47f68442619d555527d244f78a3297ea89325f843f87b8b54,
             v4PoolManager: 0x8366a39CC670B4001A1121B8F6A443A643e40951,
-            permissionsAdapterFactory: address(0), // ToDo: Add permissions adapter factory
+            permissionsAdapterFactory: 0xE783DE89a7F0408687f051e3E6D0BEb62719EbAd,
             v3NFTPositionManager: 0x39654A85A4C05127f5Fd6ED22CAeC077A0fB1377,
             v4PositionManager: 0x6049c9a0e26405C0985f9E3685C87d0aE917f82B,
             // no Across SpokePool on Arc

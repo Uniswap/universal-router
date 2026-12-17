@@ -14,7 +14,7 @@ contract DeployUnichainSepolia is DeployUniversalRouter {
             pairInitCodeHash: 0x96e8ac4277198ff8b6f785478aa9a39f403cb768dd02cbee326c3e7da348845f,
             poolInitCodeHash: 0xe34f199b19b2b4f47f68442619d555527d244f78a3297ea89325f843f87b8b54,
             v4PoolManager: 0x00B036B58a818B1BC34d502D3fE730Db729e62AC,
-            permissionsAdapterFactory: address(0), // ToDo: Add permissions adapter factory
+            permissionsAdapterFactory: 0x58ead433EA99708604C4dD7c9b7E80C70976E202,
             v3NFTPositionManager: 0xB7F724d6dDDFd008eFf5cc2834edDE5F9eF0d075,
             v4PositionManager: 0xf969Aee60879C54bAAed9F3eD26147Db216Fd664,
             spokePool: 0x6999526e507Cc3b03b180BbE05E1Ff938259A874
